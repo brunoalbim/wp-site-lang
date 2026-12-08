@@ -21,4 +21,8 @@ Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com pr
 == Changelog ==
 
 = 0.1.0 =
-* Primeira versão.
+* Primeira versão: idiomas com prefixo na URL (/en/), um post por idioma com slug e SEO próprios, slugs iguais entre idiomas, locale por idioma, listagens, busca, feed e post anterior/próximo no idioma, página inicial, de posts e Política de Privacidade por idioma.
+* Menus por idioma, seletor de idioma (wpsl_language_links, wpsl_language_switcher e shortcode), hreflang, x-default e og:locale:alternate.
+* Integração com o Rank Math (canonical, sitemap, og:locale e textos traduzidos das opções).
+* Textos traduzidos de opções (wpsl_register_option), painel em Configurações › Idiomas, coluna, filtro, caixa Idioma e Criar tradução.
+* WP-CLI (wp site-lang), REST (wpsl_lang, wpsl_translations) e ferramentas do Site MCP (wpsl-*).

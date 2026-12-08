@@ -14,3 +14,11 @@ Plugin WordPress `wp-site-lang` (público), criado pela skill `desenvolvimento-p
 - **Pacote:** só `wp-site-lang.php`, `uninstall.php`, `readme.txt`, `includes/`, `assets/`, `languages/`, `templates/` e `vendor/` vão para o ZIP. Arquivos novos fora disso não chegam ao site; ajuste `bin/build-zip.sh` e o `paths` do `release.yml` juntos.
 - **Documentação:** atualize o `README.md` quando mudar instalação, configuração ou requisitos. Decisões, integrações externas e fluxos que não cabem no README vão para `docs/`.
 - **Testes:** `for t in tests/*_test.php; do php "$t"; done` e `php -l` antes do push.
+
+## Regras deste plugin
+
+- **Contrato com temas:** `docs/integracao-tema.md` é a fonte de verdade e tem espelho na skill `desenvolvimento-sites-wordpress` (`references/multilingue-wp-site-lang.md`). Mudou função pública, hook, option ou comportamento que o tema usa: atualize os dois e a versão do contrato.
+- **API pública estável:** funções `wpsl_*` de `includes/functions.php`, hooks `wpsl_*`, comandos `wp site-lang`, ferramentas MCP `wpsl-*`, campos REST `wpsl_lang`/`wpsl_translations`, options `wpsl_settings` e `wpsl_option_translations`, taxonomia `wpsl_language` e metas `_wpsl_translations`/`_wpsl_lang`. Renomear ou remover = versão major.
+- **Contexto:** o idioma atual só muda links, opções e consultas em páginas do site (`Router::is_frontend()`). Admin, REST, MCP, WP-CLI e cron enxergam todos os idiomas, salvo `wpsl_lang` explícito. Não quebre essa regra: o MCP e o painel dependem dela.
+- **Sem terceiros:** nenhuma dependência de plugin de idiomas. Integrações (Rank Math, Site MCP) são opcionais, protegidas por `defined()`/`class_exists()`.
+- **Testes:** além de `tests/*_test.php`, rode o e2e (`tests/e2e`, ver README) antes de publicar mudança em rotas, consultas, menus, SEO ou criação de traduções.

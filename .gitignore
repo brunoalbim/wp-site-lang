@@ -3,3 +3,5 @@ node_modules/
 .wp-env.override.json
 .DS_Store
 notas.md
+tests/e2e/tema-teste/languages/*.mo
+tests/e2e/tema-teste/languages/*.l10n.php
