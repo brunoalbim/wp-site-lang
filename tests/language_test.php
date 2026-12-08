@@ -17,6 +17,14 @@ namespace {
 	function rest_get_url_prefix() { return 'wp-json'; }
 	function add_action( ...$a ) {}
 	function add_filter( ...$a ) {}
+	function __( $s, $d = '' ) { return $s; }
+	$GLOBALS['wpsl_test_options'] = array();
+	function get_option( $name, $default = false ) { return $GLOBALS['wpsl_test_options'][ $name ] ?? $default; }
+	function update_option( $name, $value, $autoload = null ) { $GLOBALS['wpsl_test_options'][ $name ] = $value; return true; }
+	class WP_Error {
+		public function __construct( public string $code = '', public string $message = '' ) {}
+		public function get_error_code(): string { return $this->code; }
+	}
 
 	function check( $ok, string $message ): void {
 		if ( ! $ok ) {
@@ -100,6 +108,19 @@ namespace {
 	check( 'Teste' === Strings::merge( 'Teste', '', false ), 'valor único vazio' );
 	check( array( 'a' => 'A en', 'b' => 'B' ) === Strings::merge( array( 'a' => 'A', 'b' => 'B' ), array( 'a' => 'A en', 'b' => '' ), true ), 'campos traduzidos' );
 	check( 'x' === Strings::merge( 'x', array( 'a' => 'y' ), true ), 'option não array fica como está' );
+
+	// Textos traduzidos: só options e campos registrados, idioma extra e valores sanitizados.
+	$GLOBALS['wpsl_test_options']['wpsl_settings'] = array( 'default' => 'pt', 'languages' => array( array( 'locale' => 'pt_BR' ), array( 'locale' => 'en_US' ) ) );
+	Settings::flush();
+	Strings::register( 'theme_global_options', array( 'slogan' => 'Slogan', 'cta_url' => array( 'label' => 'CTA', 'type' => 'url' ) ) );
+	$code = static fn( $result ) => $result instanceof WP_Error ? $result->get_error_code() : 'ok';
+	check( 'wpsl_unknown_option' === $code( Strings::set( 'admin_email', 'en', 'x@y.z' ) ), 'option não registrada recusada' );
+	check( 'wpsl_invalid_language' === $code( Strings::set( 'theme_global_options', 'pt', array( 'slogan' => 'x' ) ) ), 'idioma principal recusado' );
+	check( 'wpsl_invalid_language' === $code( Strings::set( 'theme_global_options', 'fr', array( 'slogan' => 'x' ) ) ), 'idioma não cadastrado recusado' );
+	check( 'wpsl_unknown_field' === $code( Strings::set( 'theme_global_options', 'en', array( 'cnpj' => '1' ) ) ), 'campo não traduzível recusado' );
+	check( 'wpsl_invalid_values' === $code( Strings::set( 'theme_global_options', 'en', 'texto solto' ) ), 'campos sem chave recusados' );
+	check( 'ok' === $code( Strings::set( 'theme_global_options', 'en', array( 'slogan' => '<b>Quality</b>', 'cta_url' => 'javascript:alert(1)' ) ) ), 'gravação aceita' );
+	check( array( 'en' => array( 'theme_global_options' => array( 'slogan' => 'Quality' ) ) ) === $GLOBALS['wpsl_test_options']['wpsl_option_translations'], 'HTML removido e URL inválida descartada' );
 
 	echo "OK\n";
 }

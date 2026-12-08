@@ -529,13 +529,11 @@ final class Router {
 			return $clauses;
 		}
 		global $wpdb;
-		$meta = "SELECT wpsl_tm.term_id FROM {$wpdb->termmeta} wpsl_tm WHERE wpsl_tm.meta_key = '" . Content::TERM_META . "'";
-		$slug = "'" . esc_sql( $lang ) . "'";
 		// Principal: tudo, menos os termos de outro idioma (inclusive removido). Outro idioma:
 		// só os marcados com ele (termo sem idioma conta como principal).
 		$clauses['where'] .= $lang === Settings::default_language()
-			? " AND t.term_id NOT IN ($meta AND wpsl_tm.meta_value != $slug)"
-			: " AND t.term_id IN ($meta AND wpsl_tm.meta_value = $slug)";
+			? $wpdb->prepare( " AND t.term_id NOT IN (SELECT wpsl_tm.term_id FROM {$wpdb->termmeta} wpsl_tm WHERE wpsl_tm.meta_key = %s AND wpsl_tm.meta_value != %s)", Content::TERM_META, $lang )
+			: $wpdb->prepare( " AND t.term_id IN (SELECT wpsl_tm.term_id FROM {$wpdb->termmeta} wpsl_tm WHERE wpsl_tm.meta_key = %s AND wpsl_tm.meta_value = %s)", Content::TERM_META, $lang );
 		return $clauses;
 	}
 
@@ -565,6 +563,8 @@ final class Router {
 			return $where;
 		}
 		global $wpdb;
-		return $where . ' AND p.ID NOT IN (SELECT object_id FROM ' . $wpdb->term_relationships . ' WHERE term_taxonomy_id IN (' . implode( ',', array_map( 'intval', $exclude ) ) . '))';
+		$in = implode( ',', array_fill( 0, count( $exclude ), '%d' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in só tem placeholders.
+		return $where . $wpdb->prepare( " AND p.ID NOT IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ($in))", array_values( $exclude ) );
 	}
 }

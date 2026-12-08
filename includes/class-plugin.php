@@ -18,6 +18,9 @@ defined( 'ABSPATH' ) || exit;
 final class Plugin {
 
 	/** Módulos, na ordem de carga. Router vem cedo: lê o idioma da URL antes do tema. */
+	/** Versão dos dados gravados (comparada com WPSL_VERSION a cada carga). */
+	public const DB_VERSION_OPTION = 'wpsl_db_version';
+
 	private const MODULES = array( 'settings', 'content', 'router', 'menus', 'switcher', 'seo', 'strings', 'admin', 'rest', 'cli', 'mcp' );
 
 	public static function boot(): void {
@@ -27,6 +30,7 @@ final class Plugin {
 		require_once WPSL_DIR . 'includes/functions.php';
 
 		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
+		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_upgrade' ) );
 
 		Settings::boot();
 		Content::boot();
@@ -53,7 +57,23 @@ final class Plugin {
 	public static function activate(): void {
 		add_option( Settings::OPTION, Settings::defaults( (string) get_option( 'WPLANG' ) ?: 'en_US' ) );
 		update_option( Content::NEEDS_ASSIGN, 1, false );
+		self::upgrade();
+	}
+
+	/**
+	 * Atualização pelo painel não dispara a ativação: a migração roda quando a versão
+	 * gravada difere de WPSL_VERSION. Cada passo é idempotente.
+	 */
+	public static function maybe_upgrade(): void {
+		if ( get_option( self::DB_VERSION_OPTION ) !== WPSL_VERSION ) {
+			self::upgrade();
+		}
+	}
+
+	private static function upgrade(): void {
 		add_option( Strings::OPTION, array() );
+		// Migrações futuras: if ( version_compare( $from, 'X.Y.Z', '<' ) ) { … }.
+		update_option( self::DB_VERSION_OPTION, WPSL_VERSION, false );
 	}
 
 	/**
@@ -62,5 +82,6 @@ final class Plugin {
 	 */
 	public static function deactivate(): void {
 		delete_site_transient( Updater::CACHE_KEY );
+		delete_transient( 'wpsl_assign_checked' );
 	}
 }

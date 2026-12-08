@@ -18,7 +18,7 @@ function wpsl_uninstall_site(): void {
 	global $wpdb;
 
 	// Configurações e textos traduzidos.
-	foreach ( array( 'wpsl_settings', 'wpsl_option_translations', 'wpsl_needs_assign' ) as $option ) {
+	foreach ( array( 'wpsl_settings', 'wpsl_option_translations', 'wpsl_needs_assign', 'wpsl_db_version' ) as $option ) {
 		delete_option( $option );
 	}
 	delete_transient( 'wpsl_assign_checked' );
@@ -29,10 +29,13 @@ function wpsl_uninstall_site(): void {
 	$wpdb->delete( $wpdb->termmeta, array( 'meta_key' => '_wpsl_lang' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
 	$tt_ids = $wpdb->get_col( $wpdb->prepare( "SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s", 'wpsl_language' ) );
 	if ( $tt_ids ) {
-		$in = implode( ',', array_map( 'intval', $tt_ids ) );
-		$wpdb->query( "DELETE FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ($in)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "DELETE t FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE tt.term_taxonomy_id IN ($in)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "DELETE FROM {$wpdb->term_taxonomy} WHERE term_taxonomy_id IN ($in)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tt_ids = array_map( 'intval', $tt_ids );
+		$in     = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in só tem placeholders.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ($in)", $tt_ids ) );
+		$wpdb->query( $wpdb->prepare( "DELETE t FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE tt.term_taxonomy_id IN ($in)", $tt_ids ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->term_taxonomy} WHERE term_taxonomy_id IN ($in)", $tt_ids ) );
+		// phpcs:enable
 	}
 
 	// Localizações de menu por idioma (primary___en) gravadas nos theme_mods de cada tema.
