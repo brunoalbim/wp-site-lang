@@ -2,7 +2,7 @@
 Requires at least: 6.5
 Tested up to: 6.9
 Requires PHP: 8.2
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,11 @@ Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com pr
 3. As atualizações seguintes chegam por Painel › Atualizações.
 
 == Changelog ==
+
+= 0.2.0 =
+* Lista de páginas, posts e tipos traduzíveis no painel abre no idioma principal. O seletor de idioma filtra ao mudar e tem a opção "Todos os idiomas".
+* As contagens de status (Todos, Publicados, Rascunhos, Meus, Fixos) e os links entre elas seguem o idioma escolhido.
+* "Adicionar" na lista cria o conteúdo no idioma que está sendo exibido.
 
 = 0.1.0 =
 * Primeira versão: idiomas com prefixo na URL (/en/), um post por idioma com slug e SEO próprios, slugs iguais entre idiomas, locale por idioma, listagens, busca, feed e post anterior/próximo no idioma, página inicial, de posts e Política de Privacidade por idioma.

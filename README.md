@@ -41,7 +41,7 @@ Se o plugin foi ativado antes do idioma do site e o conteúdo antigo ficou no id
 
 ### Pelo painel
 
-- Lista de páginas e posts: coluna **Idiomas** com o idioma de cada item, links para as traduções e `+EN` para criar a que falta. O filtro "Todos os idiomas" mostra um idioma só.
+- Lista de páginas e posts: abre no idioma principal. O seletor de idioma, ao lado do filtro de datas, troca a lista na hora e tem a opção "Todos os idiomas". As contagens (Todos, Publicados, Rascunhos) e o botão **Adicionar** seguem o idioma escolhido. A coluna **Idiomas** mostra o idioma de cada item, links para as traduções e `+EN` para criar a que falta.
 - Editor: caixa **Idioma** com o idioma do conteúdo e as traduções.
 - Categorias e tags: campo **Idioma** e, na edição, a tradução em cada idioma.
 - **Configurações › Idiomas › Textos traduzidos**: nome do site, slogan e demais textos de opções.

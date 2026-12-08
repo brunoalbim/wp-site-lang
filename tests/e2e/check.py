@@ -90,5 +90,29 @@ for path in ('/?s=Conteudo+removido', '/en/?s=Conteudo+removido'):
     code, body, _ = get(path)
     check(titles(body) == [], f'conteúdo de idioma removido fora das listagens ({path}: {titles(body)})')
 
+# Painel: lista de páginas por idioma (login com o usuário padrão do wp-env).
+import http.cookiejar, urllib.parse
+jar = http.cookiejar.CookieJar()
+admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+admin.open(BASE + '/wp-login.php')
+admin.open(BASE + '/wp-login.php', urllib.parse.urlencode({'log': 'admin', 'pwd': 'password', 'testcookie': '1'}).encode())
+
+def admin_list(query):
+    body = admin.open(BASE + '/wp-admin/edit.php?post_type=page' + query).read().decode('utf-8', 'replace')
+    rows = [re.sub('<[^>]+>', '', t).strip() for t in find(r'class="row-title"[^>]*>(.*?)</a>', body)]
+    views = re.search(r"<ul class='subsubsub'>(.*?)</ul>", body, re.S)
+    return body, rows, views.group(1) if views else ''
+
+body, rows, views = admin_list('')
+check('Sobre' in rows and 'About' not in rows, f'painel: lista de páginas abre no idioma principal ({rows})')
+check('<option value="pt" selected' in body, 'painel: seletor marca o idioma principal')
+check('post_status=draft' not in views, 'painel: sem "Rascunhos" no pt (o rascunho é da tradução en)')
+body, rows, views = admin_list('&wpsl_lang=en')
+check('About' in rows and 'Sobre' not in rows, f'painel: seletor en mostra só as páginas em inglês ({rows})')
+check(re.search(r'post_status=draft[^"]*wpsl_lang=en[^>]*>.*?count">\(1\)', views, re.S) is not None, 'painel: en conta 1 rascunho e o link mantém o idioma')
+check('post-new.php?post_type=page&wpsl_lang=en' in body, 'painel: Adicionar página cria em inglês')
+body, rows, views = admin_list('&wpsl_lang=all')
+check('Sobre' in rows and 'About' in rows, 'painel: Todos os idiomas mostra os dois')
+
 print(f'\n{fails} falha(s)')
 sys.exit(1 if fails else 0)

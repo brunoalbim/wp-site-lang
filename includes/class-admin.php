@@ -273,6 +273,11 @@ final class Admin {
 			add_action( "manage_{$post_type}_posts_custom_column", array( __CLASS__, 'column' ), 10, 2 );
 		}
 		add_action( 'restrict_manage_posts', array( __CLASS__, 'list_dropdown' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'list_script' ) );
+		add_filter( 'wp_count_posts', array( __CLASS__, 'list_counts' ), 10, 3 );
+		foreach ( Settings::post_types() as $post_type ) {
+			add_filter( "views_edit-{$post_type}", array( __CLASS__, 'list_views' ) );
+		}
 		foreach ( Settings::taxonomies() as $taxonomy ) {
 			add_action( "{$taxonomy}_add_form_fields", array( __CLASS__, 'term_add_fields' ) );
 			add_action( "{$taxonomy}_edit_form_fields", array( __CLASS__, 'term_edit_fields' ), 10, 2 );
@@ -334,25 +339,181 @@ final class Admin {
 		return implode( ' · ', $parts );
 	}
 
+	/**
+	 * Idioma da listagem de posts no painel: o escolhido no seletor, ou o principal.
+	 * 'all' mostra todos os idiomas juntos.
+	 */
+	public static function list_language(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- filtro de listagem.
+		$requested = isset( $_GET['wpsl_lang'] ) ? sanitize_key( wp_unslash( $_GET['wpsl_lang'] ) ) : '';
+		if ( 'all' === $requested || Settings::exists( $requested ) ) {
+			return $requested;
+		}
+		return Settings::default_language();
+	}
+
+	/**
+	 * Tipo de post da tela de listagem atual (edit.php), se ele for traduzível.
+	 */
+	private static function list_post_type(): string {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || 'edit' !== $screen->base || ! Settings::is_translatable_post_type( (string) $screen->post_type ) ) {
+			return '';
+		}
+		return (string) $screen->post_type;
+	}
+
 	public static function list_dropdown( $post_type ): void {
 		if ( ! Settings::is_translatable_post_type( (string) $post_type ) ) {
 			return;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- filtro de listagem.
-		$current = isset( $_GET['wpsl_lang'] ) ? sanitize_key( wp_unslash( $_GET['wpsl_lang'] ) ) : '';
-		echo '<select name="wpsl_lang"><option value="">' . esc_html__( 'Todos os idiomas', 'wp-site-lang' ) . '</option>';
+		$current = self::list_language();
+		echo '<label class="screen-reader-text" for="wpsl-list-lang">' . esc_html__( 'Idioma', 'wp-site-lang' ) . '</label>';
+		echo '<select name="wpsl_lang" id="wpsl-list-lang">';
 		foreach ( Settings::languages() as $slug => $language ) {
 			printf( '<option value="%s"%s>%s</option>', esc_attr( $slug ), selected( $current, $slug, false ), esc_html( $language['name'] ) );
 		}
+		printf( '<option value="all"%s>%s</option>', selected( $current, 'all', false ), esc_html__( 'Todos os idiomas', 'wp-site-lang' ) );
 		echo '</select>';
 	}
 
 	public static function list_filter( WP_Query $query ): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- filtro de listagem.
-		$lang = isset( $_GET['wpsl_lang'] ) ? sanitize_key( wp_unslash( $_GET['wpsl_lang'] ) ) : '';
-		if ( $query->is_main_query() && Settings::exists( $lang ) && function_exists( 'get_current_screen' ) && get_current_screen() && 'edit' === get_current_screen()->base ) {
-			$query->set( 'wpsl_lang', $lang );
+		if ( $query->is_main_query() && '' !== self::list_post_type() ) {
+			$query->set( 'wpsl_lang', self::list_language() );
 		}
+	}
+
+	/**
+	 * Na listagem, o seletor de idioma filtra ao mudar e "Adicionar" cria no idioma escolhido.
+	 */
+	public static function list_script(): void {
+		$post_type = self::list_post_type();
+		if ( '' === $post_type ) {
+			return;
+		}
+		$lang = self::list_language();
+		$new  = add_query_arg( array( 'post_type' => $post_type, 'wpsl_lang' => 'all' === $lang ? Settings::default_language() : $lang ), admin_url( 'post-new.php' ) );
+		wp_add_inline_script(
+			'common',
+			sprintf(
+				'document.addEventListener("DOMContentLoaded",function(){var s=document.getElementById("wpsl-list-lang");if(s){s.addEventListener("change",function(){var p=s.form.querySelector("input[name=paged]");if(p){p.value=1;}s.form.submit();});}document.querySelectorAll(".page-title-action").forEach(function(a){if(a.href.indexOf("post-new.php")>-1){a.href=%s;}});});',
+				wp_json_encode( $new )
+			)
+		);
+	}
+
+	/**
+	 * Contagens de status (Todos, Publicados, Rascunhos...) só do idioma da listagem.
+	 *
+	 * @param object $counts Contagens do wp_count_posts().
+	 */
+	public static function list_counts( $counts, $type, $perm ) {
+		$lang = self::list_language();
+		if ( 'all' === $lang || self::list_post_type() !== $type ) {
+			return $counts;
+		}
+		static $cache = array();
+		$key = $type . '|' . $perm . '|' . $lang;
+		if ( isset( $cache[ $key ] ) ) {
+			return $cache[ $key ];
+		}
+		$exclude = Content::language_tt_ids();
+		unset( $exclude[ $lang ] );
+		$out = clone $counts;
+		foreach ( array_keys( get_object_vars( $out ) ) as $status ) {
+			$out->$status = 0;
+		}
+		global $wpdb;
+		$sql  = "SELECT post_status, COUNT(*) AS num_posts FROM {$wpdb->posts} WHERE post_type = %s";
+		$args = array( $type );
+		if ( 'readable' === $perm && is_user_logged_in() ) {
+			$object = get_post_type_object( $type );
+			if ( $object && ! current_user_can( $object->cap->read_private_posts ) ) {
+				$sql   .= ' AND (post_status != %s OR post_author = %d)';
+				$args[] = 'private';
+				$args[] = get_current_user_id();
+			}
+		}
+		if ( $exclude ) {
+			$sql .= " AND ID NOT IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN (" . implode( ',', array_fill( 0, count( $exclude ), '%d' ) ) . '))';
+			$args = array_merge( $args, array_values( $exclude ) );
+		}
+		$sql .= ' GROUP BY post_status';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- SQL montado acima só com placeholders.
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ) ) as $row ) {
+			$out->{$row->post_status} = (int) $row->num_posts;
+		}
+		$cache[ $key ] = $out;
+		return $out;
+	}
+
+	/**
+	 * Links de status mantêm o idioma escolhido; "Meus" e "Fixos" contam só esse idioma.
+	 *
+	 * @param array<string, string> $views Links de status da listagem.
+	 */
+	public static function list_views( array $views ): array {
+		$post_type = self::list_post_type();
+		if ( '' === $post_type ) {
+			return $views;
+		}
+		$lang = self::list_language();
+		foreach ( $views as $key => $html ) {
+			$views[ $key ] = (string) preg_replace_callback(
+				'/href=([\'"])(.*?)\1/',
+				static fn( $m ) => 'href="' . esc_url( add_query_arg( 'wpsl_lang', $lang, html_entity_decode( $m[2] ) ) ) . '"',
+				$html
+			);
+		}
+		if ( 'all' === $lang ) {
+			return $views;
+		}
+		$exclude = Content::language_tt_ids();
+		unset( $exclude[ $lang ] );
+		$recount = array(
+			'mine'   => array( 'author' => get_current_user_id() ),
+			'sticky' => array( 'post__in' => array_map( 'intval', (array) get_option( 'sticky_posts', array() ) ) ),
+		);
+		foreach ( $recount as $key => $args ) {
+			if ( ! isset( $views[ $key ] ) ) {
+				continue;
+			}
+			if ( isset( $args['post__in'] ) && ! $args['post__in'] ) {
+				unset( $views[ $key ] );
+				continue;
+			}
+			$ids   = get_posts(
+				array_merge(
+					$args,
+					array(
+						'post_type'        => $post_type,
+						'post_status'      => 'sticky' === $key ? 'publish' : array_values( get_post_stati( array( 'show_in_admin_all_list' => true ) ) ),
+						'fields'           => 'ids',
+						'posts_per_page'   => -1,
+						'no_found_rows'    => true,
+						'wpsl_lang'        => 'all',
+						// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- mesma exclusão da listagem.
+						'tax_query'        => $exclude ? array(
+							array(
+								'taxonomy' => Content::TAXONOMY,
+								'field'    => 'term_taxonomy_id',
+								'terms'    => array_values( $exclude ),
+								'operator' => 'NOT IN',
+							),
+						) : array(),
+					)
+				)
+			);
+			$count = count( $ids );
+			// Como o WordPress: "Meus" some quando é igual a "Todos".
+			$all = 'mine' === $key ? array_sum( array_intersect_key( (array) wp_count_posts( $post_type, 'readable' ), array_flip( get_post_stati( array( 'show_in_admin_all_list' => true ) ) ) ) ) : -1;
+			if ( 0 === $count || $count === $all ) {
+				unset( $views[ $key ] );
+				continue;
+			}
+			$views[ $key ] = (string) preg_replace( '/<span class="count">\(.*?\)<\/span>/', '<span class="count">(' . number_format_i18n( $count ) . ')</span>', $views[ $key ] );
+		}
+		return $views;
 	}
 
 	/* ---------------------------------------------------------------------
