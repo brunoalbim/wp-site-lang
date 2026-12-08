@@ -122,7 +122,7 @@ final class Mcp {
 					if ( ! $type || ! current_user_can( 'edit_post', (int) $input['post_id'] ) || ! current_user_can( $type->cap->create_posts ) ) {
 						return false;
 					}
-					return 'publish' !== ( $input['status'] ?? 'draft' ) || current_user_can( $type->cap->publish_posts );
+					return ! in_array( $input['status'] ?? 'draft', array( 'publish', 'private' ), true ) || current_user_can( $type->cap->publish_posts );
 				},
 				'execute'      => static function ( $input ) {
 					$id = Content::create_translation( (int) $input['post_id'], (string) $input['lang'], self::post_data( $input ) );
@@ -145,7 +145,7 @@ final class Mcp {
 					if ( ! $type || ! current_user_can( 'edit_post', $id ) ) {
 						return false;
 					}
-					return 'publish' !== ( $input['status'] ?? '' ) || current_user_can( $type->cap->publish_posts );
+					return ! in_array( $input['status'] ?? '', array( 'publish', 'private' ), true ) || current_user_can( $type->cap->publish_posts );
 				},
 				'execute'      => static function ( $input ) {
 					$id = Content::update_post( (int) $input['post_id'], self::post_data( $input ) );

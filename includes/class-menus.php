@@ -90,7 +90,7 @@ final class Menus {
 		$lang = Router::current();
 		foreach ( $items as $item ) {
 			if ( 'post_type' === $item->type && Settings::is_translatable_post_type( (string) $item->object ) ) {
-				$translation = Content::get_translation( (int) $item->object_id, $lang );
+				$translation = Content::get_public_translation( (int) $item->object_id, $lang );
 				if ( $translation && $translation !== (int) $item->object_id ) {
 					$custom          = '' !== trim( (string) $item->post_title );
 					$item->object_id = (string) $translation;

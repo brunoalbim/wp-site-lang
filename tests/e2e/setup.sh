@@ -46,6 +46,25 @@ wp site-lang strings set blogname en --value="Test Company"
 M=$(wp menu create "Principal" --porcelain)
 wp menu item add-post $M $SOBRE >/dev/null; wp menu item add-post $M $CONTATO >/dev/null; wp menu item add-term $M category $CAT >/dev/null
 wp menu location assign $M primary
+
+# Casos da revisão de 0.1.0.
+wp option update sticky_posts "[$P1]" --format=json >/dev/null                 # fixo em pt não aparece em en
+MKT=$(wp term create category Marketing --slug=marketing --porcelain)
+wp site-lang translate-term $MKT en --name=Marketing --porcelain >/dev/null       # mesmo nome nos dois idiomas
+SERV=$(wp post create --post_type=page --post_title="Serviços" --post_name=servicos --post_status=publish --porcelain)
+wp site-lang translate $SERV en --title=Services --slug=services --status=draft >/dev/null   # tradução em rascunho
+wp menu item add-post $M $SERV >/dev/null
+wp post create --post_type=page --post_title=Feed --post_status=publish >/dev/null            # slug reservado do core
+wp post create --post_type=page --post_title=Portfolio --post_status=publish >/dev/null
+DUP=$(wp post create --post_type=page --post_title=Portfolio --post_status=publish --porcelain)  # vira portfolio-2 em pt...
+wp site-lang set-language $DUP en >/dev/null                                                  # ...e volta a portfolio em en
+wp term create wpsl_language xx --slug=xx >/dev/null 2>&1 || true                             # idioma removido
+XX=$(wp post create --post_title="Conteudo removido" --post_status=publish --post_date="2026-02-01 10:00:00" --porcelain)
+wp post term set $XX wpsl_language xx >/dev/null
+wp site-lang assign-default >/dev/null
+echo "regressao: idiomas do post removido = $(wp post term list $XX wpsl_language --field=slug | tr '\n' ' ')(esperado: xx)"
+echo "regressao: slug da página Feed = $(wp post list --post_type=page --title=Feed --field=post_name) (esperado: feed-2)"
+echo "regressao: slug da página Portfolio em en = $(wp post get $DUP --field=post_name) (esperado: portfolio)"
 wp rewrite flush --hard
 rm -f wp-content/uploads/rank-math/*.xml
 wp transient delete --all >/dev/null

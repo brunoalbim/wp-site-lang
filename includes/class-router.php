@@ -58,7 +58,7 @@ final class Router {
 		add_action( 'pre_get_posts', array( __CLASS__, 'filter_query' ), 5 );
 		add_filter( 'get_terms_args', array( __CLASS__, 'terms_args' ), 10, 2 );
 		add_filter( 'terms_clauses', array( __CLASS__, 'terms_clauses' ), 10, 3 );
-		add_filter( 'get_pages', array( __CLASS__, 'filter_pages' ) );
+		add_filter( 'option_sticky_posts', array( __CLASS__, 'filter_sticky_posts' ) );
 		add_filter( 'get_previous_post_where', array( __CLASS__, 'adjacent_where' ), 10, 5 );
 		add_filter( 'get_next_post_where', array( __CLASS__, 'adjacent_where' ), 10, 5 );
 	}
@@ -297,7 +297,9 @@ final class Router {
 			}
 			$parts = explode( '/', trim( $query_vars[ $var ], '/' ) );
 			$terms = Content::terms_by_slug( $taxonomy, (string) end( $parts ) );
-			if ( count( $terms ) > 1 ) {
+			// Mais de um idioma com o slug, ou só outro idioma (/en/category/noticias/): o termo
+			// vira objeto da página e redirect_language leva ao link certo, em vez de 404.
+			if ( count( $terms ) > 1 || ( 1 === count( $terms ) && Content::get_term_language( $terms[0] ) !== $lang ) ) {
 				$term = Content::pick_term_language( $terms, $lang );
 				unset( $query_vars[ $var ] );
 				$query_vars['tax_query'] = array(
@@ -362,9 +364,13 @@ final class Router {
 		if ( ! self::$explicit_default || null === self::$original_uri ) {
 			return;
 		}
-		$host = isset( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
-		$url  = ( is_ssl() ? 'https://' : 'http://' ) . $host . self::$original_uri;
-		wp_safe_redirect( self::localize_url( $url, Settings::default_language() ), 301 );
+		// Origem do home_url (não do HTTP_HOST): com outro host, prefix_url não reconheceria a URL.
+		self::$raw = true;
+		$home      = (string) home_url( '/' );
+		self::$raw = false;
+		$parts     = wp_parse_url( $home );
+		$origin    = ( $parts['scheme'] ?? 'https' ) . '://' . ( $parts['host'] ?? '' ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+		wp_safe_redirect( self::localize_url( $origin . self::$original_uri, Settings::default_language() ), 301 );
 		exit;
 	}
 
@@ -433,7 +439,7 @@ final class Router {
 		if ( self::$raw || ! $value || ! self::is_frontend() ) {
 			return $value;
 		}
-		return Content::get_translation( (int) $value, self::current() ) ?: $value;
+		return Content::get_public_translation( (int) $value, self::current() ) ?: $value;
 	}
 
 	/* ---------------------------------------------------------------------
@@ -494,10 +500,21 @@ final class Router {
 	 * No site, get_terms() recebe o idioma atual (também separa o cache por idioma).
 	 */
 	public static function terms_args( $args, $taxonomies ) {
-		if ( isset( $args['wpsl_lang'] ) || ! empty( $args['object_ids'] ) || ! empty( $args['include'] ) || ! self::is_frontend() || self::is_sitemap() ) {
+		// 'id=>parent' monta o cache {tax}_children, que vale para todos os idiomas.
+		if ( isset( $args['wpsl_lang'] ) || ! empty( $args['object_ids'] ) || ! empty( $args['include'] ) || 'id=>parent' === ( $args['fields'] ?? '' ) ) {
 			return $args;
 		}
-		if ( array_intersect( (array) $taxonomies, Settings::taxonomies() ) ) {
+		if ( ! array_intersect( (array) $taxonomies, Settings::taxonomies() ) ) {
+			return $args;
+		}
+		// Inserindo um termo num idioma: as buscas de nome e slug repetidos do wp_insert_term
+		// olham só esse idioma (Marketing em pt e Marketing em en convivem), em qualquer contexto.
+		$inserting = Content::inserting();
+		if ( null !== $inserting ) {
+			$args['wpsl_lang'] = $inserting;
+			return $args;
+		}
+		if ( self::is_frontend() && ! self::is_sitemap() ) {
 			$args['wpsl_lang'] = self::current();
 		}
 		return $args;
@@ -508,25 +525,30 @@ final class Router {
 		if ( ! is_string( $lang ) || ! Settings::exists( $lang ) || ! array_intersect( (array) $taxonomies, Settings::taxonomies() ) ) {
 			return $clauses;
 		}
-		$others = array_diff( Settings::slugs(), array( $lang ) );
-		if ( ! $others ) {
+		if ( ! Settings::is_multilingual() ) {
 			return $clauses;
 		}
 		global $wpdb;
-		$in                = implode( ',', array_map( static fn( $slug ) => "'" . esc_sql( $slug ) . "'", $others ) );
-		$clauses['where'] .= " AND t.term_id NOT IN (SELECT wpsl_tm.term_id FROM {$wpdb->termmeta} wpsl_tm WHERE wpsl_tm.meta_key = '" . Content::TERM_META . "' AND wpsl_tm.meta_value IN ($in))";
+		$meta = "SELECT wpsl_tm.term_id FROM {$wpdb->termmeta} wpsl_tm WHERE wpsl_tm.meta_key = '" . Content::TERM_META . "'";
+		$slug = "'" . esc_sql( $lang ) . "'";
+		// Principal: tudo, menos os termos de outro idioma (inclusive removido). Outro idioma:
+		// só os marcados com ele (termo sem idioma conta como principal).
+		$clauses['where'] .= $lang === Settings::default_language()
+			? " AND t.term_id NOT IN ($meta AND wpsl_tm.meta_value != $slug)"
+			: " AND t.term_id IN ($meta AND wpsl_tm.meta_value = $slug)";
 		return $clauses;
 	}
 
 	/**
-	 * get_pages() não passa pelo WP_Query.
+	 * Posts fixos: só os do idioma atual. O core busca os fixos com post__in, que o
+	 * filter_query não filtra, então a lista é filtrada na própria option.
 	 */
-	public static function filter_pages( $pages ) {
-		if ( ! self::is_frontend() || ! is_array( $pages ) || ! Settings::is_translatable_post_type( 'page' ) ) {
-			return $pages;
+	public static function filter_sticky_posts( $value ) {
+		if ( self::$raw || ! is_array( $value ) || ! $value || ! self::is_frontend() || ! Settings::is_multilingual() ) {
+			return $value;
 		}
 		$lang = self::current();
-		return array_values( array_filter( $pages, static fn( $page ) => Content::get_language( $page ) === $lang ) );
+		return array_values( array_filter( $value, static fn( $id ) => Content::get_language( (int) $id ) === $lang ) );
 	}
 
 	/**

@@ -46,7 +46,7 @@ final class Rest {
 				$post_type,
 				'wpsl_translations',
 				array(
-					'get_callback' => static fn( $data ) => Content::get_translations( (int) $data['id'] ),
+					'get_callback' => static fn( $data ) => array_filter( Content::get_translations( (int) $data['id'] ), static fn( $id ) => 'publish' === get_post_status( $id ) || current_user_can( 'read_post', $id ) ),
 					'schema'       => array(
 						'description' => __( 'Traduções: idioma => ID.', 'wp-site-lang' ),
 						'type'        => 'object',

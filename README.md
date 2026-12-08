@@ -115,7 +115,9 @@ Leia o contrato em [docs/integracao-tema.md](docs/integracao-tema.md). Resumo da
 
 ## Como funciona
 
-- **Idioma do post:** taxonomia oculta `wpsl_language`. **Idioma do termo:** term meta `_wpsl_lang`. Sem idioma, conta como principal.
+- **Idioma do post:** taxonomia oculta `wpsl_language`. **Idioma do termo:** term meta `_wpsl_lang`. Sem idioma, conta como principal. Conteúdo de um idioma removido das configurações sai das listagens de todos os idiomas e volta quando o idioma é cadastrado de novo.
+- **Rascunhos:** traduções em rascunho não viram destino de menus, da página inicial, da página de posts nem da Política de Privacidade, e só aparecem na REST para quem pode lê-las.
+- **Posts fixos:** só os do idioma atual.
 - **Grupo de traduções:** meta `_wpsl_translations` (`idioma => ID`), igual em todos os membros.
 - **URL:** o prefixo é lido do `REQUEST_URI` no carregamento do plugin, retirado enquanto o WordPress interpreta a URL e devolvido em seguida. Links de posts e termos recebem o prefixo do idioma do objeto; os demais links (`home_url`) recebem o do idioma atual (exceto REST, wp-admin, arquivos e sitemaps).
 - **Listagens:** posts e termos de outros idiomas saem das consultas no site (`NOT IN` na taxonomia e no term meta). Admin, REST, MCP e WP-CLI veem todos os idiomas, a menos que peçam `wpsl_lang`.

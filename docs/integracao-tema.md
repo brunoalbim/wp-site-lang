@@ -35,6 +35,7 @@ O tema nunca depende do plugin para renderizar: toda chamada fica dentro de `fun
   wp i18n make-php languages
   ```
 
+- **Tema de blocos:** templates e parts em HTML não passam pelo `.po`. Texto visível fica num pattern PHP com as funções de tradução; o template só referencia o pattern.
 - O plugin troca o locale do WordPress pelo idioma da URL; o arquivo certo carrega sozinho. Idioma sem `.po` mostra o texto em português.
 - Nunca use `if ( 'en' === wpsl_current_language() )` para escolher texto: isso é trabalho do `.po`.
 
@@ -104,7 +105,9 @@ Cada item traz `slug`, `locale`, `name`, `hreflang`, `url`, `current` e `has_tra
 - `WP_Query`, `get_posts()` e `get_terms()` no site trazem só o idioma atual. Para outro idioma, passe `'wpsl_lang' => 'en'`; para todos, `'wpsl_lang' => 'all'`. Consultas por ID (`p`, `page_id`, `post__in`) não são filtradas.
 - `<html lang>` vem de `language_attributes()` (obrigatório no tema).
 - JavaScript que chama o `admin-ajax.php` envia `wpsl_lang` com o idioma da página; na REST API, use `?wpsl_lang=en` nas listagens. Passe o idioma pelo `wp_localize_script()` ou por um `data-` no HTML (`wpsl_current_language()`).
+- Textos de JavaScript passam pelo `wp_localize_script()` com `__()`, ou por `wp_set_script_translations()` com os `.json` de `wp i18n make-json`.
 - Slugs de página iguais ao prefixo de um idioma (`en`, `es`) são reservados na raiz.
+- Aviso de cookies e formulários do tema: textos pelas funções de tradução (no módulo de consentimento da skill, pelo filtro `consentimento_cookies_textos`); o link da política usa `get_privacy_policy_url()`, que já sai no idioma.
 
 ## 6. SEO
 

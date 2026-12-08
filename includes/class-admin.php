@@ -34,7 +34,26 @@ final class Admin {
 		add_action( 'save_post', array( __CLASS__, 'save_meta_box' ), 20, 2 );
 		add_action( 'pre_get_posts', array( __CLASS__, 'list_filter' ), 1 );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+		add_filter( 'pre_insert_term', array( __CLASS__, 'term_insert_language' ), 10, 2 );
+		add_action( 'created_term', array( __CLASS__, 'term_inserted' ), 99 );
 		add_filter( 'plugin_action_links_' . plugin_basename( WPSL_FILE ), array( __CLASS__, 'action_links' ) );
+	}
+
+	/**
+	 * Termo novo pela tela do termo: o idioma escolhido vale já na checagem de nome e slug
+	 * repetidos (Marketing em en ao lado de Marketing em pt).
+	 */
+	public static function term_insert_language( $term, $taxonomy ) {
+		if ( null === Content::inserting() && Settings::is_translatable_taxonomy( (string) $taxonomy ) && isset( $_POST['wpsl_term_nonce'], $_POST['wpsl_term_lang'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['wpsl_term_nonce'] ) ), 'wpsl_term' ) ) {
+			Content::set_inserting( sanitize_key( wp_unslash( $_POST['wpsl_term_lang'] ) ) );
+		}
+		return $term;
+	}
+
+	public static function term_inserted(): void {
+		if ( isset( $_POST['wpsl_term_lang'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- só encerra o idioma aberto em term_insert_language.
+			Content::set_inserting( null );
+		}
 	}
 
 	/* ---------------------------------------------------------------------
@@ -165,7 +184,7 @@ final class Admin {
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Remover um idioma não apaga o conteúdo: os posts dele continuam no banco e voltam a aparecer se o idioma for cadastrado de novo.', 'wp-site-lang' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Remover um idioma não apaga o conteúdo: os posts e termos dele continuam no banco, saem do site e voltam a aparecer se o idioma for cadastrado de novo.', 'wp-site-lang' ) . '</p>';
 
 		echo '<h2>' . esc_html__( 'Conteúdo traduzível', 'wp-site-lang' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'Desmarcados: o conteúdo é único e aparece igual em todos os idiomas.', 'wp-site-lang' ) . '</p><fieldset>';

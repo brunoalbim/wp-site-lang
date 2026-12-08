@@ -32,6 +32,15 @@ final class Content {
 	/** Idioma do post ou termo sendo inserido agora (para o slug único por idioma). */
 	private static ?string $inserting = null;
 
+	/** Idioma do post ou termo sendo inserido agora, ou null. */
+	public static function inserting(): ?string {
+		return self::$inserting;
+	}
+
+	public static function set_inserting( ?string $lang ): void {
+		self::$inserting = null !== $lang && Settings::exists( $lang ) ? $lang : null;
+	}
+
 	public static function boot(): void {
 		add_action( 'init', array( __CLASS__, 'register_taxonomy' ), 0 );
 		add_action( 'init', array( __CLASS__, 'maybe_assign_default' ), 99 );
@@ -116,6 +125,7 @@ final class Content {
 			return new WP_Error( 'wpsl_term', __( 'Não foi possível criar o termo do idioma.', 'wp-site-lang' ) );
 		}
 		wp_set_object_terms( $post_id, array( $term_id ), self::TAXONOMY, false );
+		self::restore_slug( $post_id );
 
 		// Atualiza a posição do post no grupo.
 		if ( count( $map ) > 1 ) {
@@ -127,6 +137,28 @@ final class Content {
 			self::save_map( $map );
 		}
 		return true;
+	}
+
+	/**
+	 * O editor e a REST API gravam o idioma depois de salvar o post, quando o slug já
+	 * ganhou "-2" por conflito no idioma anterior ("Contato" marcado en vira contato-2).
+	 * Com o idioma novo gravado, devolve o slug do título se ele estiver livre nesse idioma.
+	 */
+	private static function restore_slug( int $post_id ): void {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post || '' === $post->post_name ) {
+			return;
+		}
+		$base = sanitize_title( $post->post_title );
+		if ( '' === $base || ! preg_match( '/^' . preg_quote( $base, '/' ) . '-\d+$/', $post->post_name ) ) {
+			return;
+		}
+		if ( wp_unique_post_slug( $base, $post_id, $post->post_status, $post->post_type, (int) $post->post_parent ) !== $base ) {
+			return;
+		}
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_name' => $base ), array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
 	}
 
 	/**
@@ -142,17 +174,24 @@ final class Content {
 	}
 
 	/**
-	 * term_taxonomy_id de cada idioma (para filtrar consultas).
+	 * term_taxonomy_id de cada idioma que já marcou algum conteúdo (para filtrar consultas).
+	 *
+	 * Inclui idiomas removidos das configurações: o conteúdo deles sai das listagens de
+	 * todos os idiomas até o idioma ser cadastrado de novo, e nunca conta como "sem idioma".
 	 *
 	 * @return array<string, int>
 	 */
 	public static function language_tt_ids(): array {
+		$terms = get_terms(
+			array(
+				'taxonomy'               => self::TAXONOMY,
+				'hide_empty'             => false,
+				'update_term_meta_cache' => false,
+			)
+		);
 		$out = array();
-		foreach ( Settings::slugs() as $slug ) {
-			$term = get_term_by( 'slug', $slug, self::TAXONOMY );
-			if ( $term instanceof WP_Term ) {
-				$out[ $slug ] = (int) $term->term_taxonomy_id;
-			}
+		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
+			$out[ $term->slug ] = (int) $term->term_taxonomy_id;
 		}
 		return $out;
 	}
@@ -187,6 +226,14 @@ final class Content {
 	 */
 	public static function get_translation( int $post_id, string $lang ): int {
 		return self::get_translations( $post_id )[ $lang ] ?? 0;
+	}
+
+	/**
+	 * ID da tradução publicada no idioma, ou 0 (rascunhos não viram destino de links públicos).
+	 */
+	public static function get_public_translation( int $post_id, string $lang ): int {
+		$id = self::get_translation( $post_id, $lang );
+		return $id && 'publish' === get_post_status( $id ) ? $id : 0;
 	}
 
 	/**
@@ -563,7 +610,7 @@ final class Content {
 		}
 		// Reservado: na raiz, o slug não pode ser o prefixo de um idioma (/en/).
 		if ( ! $post_parent && Settings::exists( (string) $slug ) ) {
-			return $slug . '-2';
+			return wp_unique_post_slug( $slug . '-2', $post_id, $post_status, $post_type, $post_parent );
 		}
 		if ( $slug === $original_slug || ! Settings::is_multilingual() ) {
 			return $slug;
@@ -576,10 +623,31 @@ final class Content {
 				return $slug;
 			}
 		}
-		if ( ! $post_parent && Settings::exists( (string) $original_slug ) ) {
+		if ( ( ! $post_parent && Settings::exists( (string) $original_slug ) ) || self::is_reserved_slug( (string) $original_slug, (string) $post_type, (int) $post_id, (int) $post_parent ) ) {
 			return $slug;
 		}
 		return $original_slug;
+	}
+
+	/**
+	 * Slugs que o core troca por "-2" sem haver outro post com o mesmo nome: feeds, embed,
+	 * paginação (páginas), números que disputam com arquivos por data (posts), anexos e os
+	 * filtros wp_unique_post_slug_is_bad_*. Esses continuam com o slug do core.
+	 */
+	private static function is_reserved_slug( string $slug, string $post_type, int $post_id, int $post_parent ): bool {
+		global $wp_rewrite, $wpdb;
+		$feeds = $wp_rewrite && is_array( $wp_rewrite->feeds ) ? $wp_rewrite->feeds : array( 'feed', 'rdf', 'rss', 'rss2', 'atom' );
+		if ( in_array( $slug, $feeds, true ) || 'embed' === $slug ) {
+			return true;
+		}
+		if ( is_post_type_hierarchical( $post_type ) ) {
+			$pagination = $wp_rewrite ? preg_quote( (string) $wp_rewrite->pagination_base, '@' ) : 'page';
+			if ( preg_match( "@^($pagination)?\d+$@", $slug ) || apply_filters( 'wp_unique_post_slug_is_bad_hierarchical_slug', false, $slug, $post_type, $post_parent ) ) {
+				return true;
+			}
+			return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_name = %s AND post_type = 'attachment' AND ID != %d LIMIT 1", $slug, $post_id ) );
+		}
+		return (bool) preg_match( '/^[0-9]+$/', $slug ) || (bool) apply_filters( 'wp_unique_post_slug_is_bad_flat_slug', false, $slug, $post_type );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -849,7 +917,7 @@ final class Content {
 		if ( ! $term instanceof WP_Term ) {
 			return 0;
 		}
-		$tt_ids = array_values( self::language_tt_ids() );
+		$tt_ids = array_values( self::language_tt_ids() ) ?: array( (int) $term->term_taxonomy_id );
 		$types_in = implode( ',', array_fill( 0, count( $types ), '%s' ) );
 		$tt_in    = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -869,11 +937,14 @@ final class Content {
 			$terms = (int) $wpdb->query( $wpdb->prepare( $terms_sql, array_merge( array( self::TERM_META, Settings::default_language() ), $taxonomies, array( self::TERM_META ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			if ( $terms ) {
 				self::flush_cache_group( 'term_meta' );
+				wp_cache_set_terms_last_changed();
 			}
 		}
 		if ( $count ) {
 			wp_update_term_count_now( array( (int) $term->term_taxonomy_id ), self::TAXONOMY );
 			self::flush_cache_group( self::TAXONOMY . '_relationships' );
+			wp_cache_set_terms_last_changed();
+			wp_cache_set_posts_last_changed();
 		}
 		return $count;
 	}
