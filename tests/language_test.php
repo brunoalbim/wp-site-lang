@@ -122,5 +122,14 @@ namespace {
 	check( 'ok' === $code( Strings::set( 'theme_global_options', 'en', array( 'slogan' => '<b>Quality</b>', 'cta_url' => 'javascript:alert(1)' ) ) ), 'gravação aceita' );
 	check( array( 'en' => array( 'theme_global_options' => array( 'slogan' => 'Quality' ) ) ) === $GLOBALS['wpsl_test_options']['wpsl_option_translations'], 'HTML removido e URL inválida descartada' );
 
+	// language_errors: o painel avisa em vez de descartar o idioma digitado errado.
+	check( array() === Settings::language_errors( array( array( 'slug' => 'pt', 'locale' => 'pt_BR', 'hreflang' => 'pt-BR' ), array( 'slug' => 'en', 'locale' => 'en_US', 'hreflang' => '' ), array( 'locale' => '' ) ) ), 'idiomas válidos e linha nova vazia sem erro' );
+	check( 1 === count( Settings::language_errors( array( array( 'slug' => 'en', 'locale' => 'en-US' ) ) ) ), 'locale com hífen é erro' );
+	check( 1 === count( Settings::language_errors( array( array( 'slug' => 'EN!', 'locale' => 'en_US' ) ) ) ), 'prefixo inválido é erro' );
+	check( 1 === count( Settings::language_errors( array( array( 'slug' => 'en', 'locale' => 'en_US' ), array( 'slug' => 'en', 'locale' => 'en_GB' ) ) ) ), 'prefixo repetido é erro' );
+	check( 1 === count( Settings::language_errors( array( array( 'locale' => 'pt_BR' ), array( 'locale' => 'pt_PT' ) ) ) ), 'prefixo sugerido repetido (pt) é erro' );
+	check( 1 === count( Settings::language_errors( array( array( 'slug' => 'en', 'locale' => 'en_US', 'hreflang' => 'en_US' ) ) ) ), 'hreflang com sublinhado é erro' );
+	check( array() === Settings::language_errors( array( array( 'slug' => 'pt-pt', 'locale' => 'pt_PT', 'hreflang' => 'pt-PT' ) ) ), 'prefixo com região é válido' );
+
 	echo "OK\n";
 }

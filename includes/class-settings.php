@@ -284,6 +284,47 @@ final class Settings {
 		);
 	}
 
+	/**
+	 * Erros dos idiomas enviados pelo painel, para avisar em vez de descartar a linha.
+	 * Função pura. Linhas sem locale (a linha "novo idioma" vazia) são ignoradas.
+	 *
+	 * @param array<int, array> $rows Linhas com slug, locale, name e hreflang.
+	 * @return string[] Mensagens, vazio quando está tudo certo.
+	 */
+	public static function language_errors( array $rows ): array {
+		$errors = array();
+		$seen   = array();
+		foreach ( $rows as $raw ) {
+			$locale = trim( (string) ( $raw['locale'] ?? '' ) );
+			if ( '' === $locale ) {
+				continue;
+			}
+			$slug     = strtolower( trim( (string) ( $raw['slug'] ?? '' ) ) );
+			$hreflang = trim( (string) ( $raw['hreflang'] ?? '' ) );
+			if ( ! preg_match( '/^[a-z]{2,3}(_[A-Za-z0-9]{2,8})*$/', $locale ) ) {
+				/* translators: %s: locale digitado */
+				$errors[] = sprintf( __( 'Locale "%s" inválido. Escolha o idioma na lista (ex.: pt_BR, en_US, es_ES).', 'wp-site-lang' ), $locale );
+				continue;
+			}
+			if ( '' === $slug ) {
+				$slug = self::language_from_locale( $locale )['slug'];
+			}
+			if ( ! preg_match( '/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/', $slug ) ) {
+				/* translators: %s: prefixo digitado */
+				$errors[] = sprintf( __( 'Prefixo "%s" inválido. Use 2 ou 3 letras minúsculas, com região opcional depois de hífen (ex.: en, es, pt-pt).', 'wp-site-lang' ), $slug );
+			} elseif ( isset( $seen[ $slug ] ) ) {
+				/* translators: %s: prefixo */
+				$errors[] = sprintf( __( 'O prefixo "%s" está em mais de um idioma. Cada idioma precisa de um prefixo próprio.', 'wp-site-lang' ), $slug );
+			}
+			$seen[ $slug ] = true;
+			if ( '' !== $hreflang && ! preg_match( '/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/', $hreflang ) ) {
+				/* translators: %s: hreflang digitado */
+				$errors[] = sprintf( __( 'hreflang "%s" inválido. Use o código do idioma, com região opcional depois de hífen (ex.: en, pt-BR). Deixe vazio para preencher sozinho.', 'wp-site-lang' ), $hreflang );
+			}
+		}
+		return $errors;
+	}
+
 	private static function sanitize_keys( $list ): array {
 		$out = array();
 		foreach ( (array) $list as $item ) {

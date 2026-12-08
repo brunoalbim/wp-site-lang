@@ -106,6 +106,7 @@ def admin_list(query):
 body, rows, views = admin_list('')
 check('Sobre' in rows and 'About' not in rows, f'painel: lista de páginas abre no idioma principal ({rows})')
 check('<option value="pt" selected' in body, 'painel: seletor marca o idioma principal')
+check('class="wpsl-lang is-current"' in body and 'dashicons-edit' in body, 'painel: coluna Idiomas com selo do idioma do item e link da tradução')
 check('post_status=draft' not in views, 'painel: sem "Rascunhos" no pt (o rascunho é da tradução en)')
 body, rows, views = admin_list('&wpsl_lang=en')
 check('About' in rows and 'Sobre' not in rows, f'painel: seletor en mostra só as páginas em inglês ({rows})')

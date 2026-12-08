@@ -2,7 +2,7 @@
 Requires at least: 6.5
 Tested up to: 6.9
 Requires PHP: 8.2
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,11 @@ Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com pr
 3. As atualizações seguintes chegam por Painel › Atualizações.
 
 == Changelog ==
+
+= 0.2.1 =
+* Coluna Idiomas com selos: o idioma do item fica em destaque com ícone de confirmação, as traduções aparecem com contorno e ícone de editar (em itálico quando não estão publicadas) e a tradução que falta, tracejada com ícone de mais. Vale para posts, páginas, categorias e tags.
+* Configurações › Idiomas: o idioma é escolhido numa lista (locales do wordpress.org) e o prefixo, o nome e o hreflang são preenchidos sozinhos. O prefixo de um idioma existente fica fixo. Locale, prefixo ou hreflang inválidos mostram um aviso e nada é salvo; antes, o idioma digitado errado sumia sem aviso.
+* Conteúdo traduzível com selos lado a lado, no mesmo visual da coluna Idiomas.
 
 = 0.2.0 =
 * Lista de páginas, posts e tipos traduzíveis no painel abre no idioma principal. O seletor de idioma filtra ao mudar e tem a opção "Todos os idiomas".

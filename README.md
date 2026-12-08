@@ -30,7 +30,7 @@ Fora desta versão (backlog): WooCommerce, widgets por idioma, idioma por domín
 
 1. **Antes de ativar**, defina o idioma do site em Configurações › Geral (ex.: Português do Brasil). Na ativação, o plugin cadastra esse idioma como principal, mais o inglês, e marca o conteúdo existente com o idioma principal.
 2. Baixe `wp-site-lang.zip` do [último release](https://github.com/brunoalbim/wp-site-lang/releases/latest), envie em Plugins › Adicionar novo › Enviar plugin e ative.
-3. Em **Configurações › Idiomas**, confira os idiomas. Um idioma novo (ex.: `es_ES`) baixa o pacote de tradução do WordPress sozinho.
+3. Em **Configurações › Idiomas**, confira os idiomas. Para adicionar um, escolha na lista da última linha: prefixo, nome e hreflang são preenchidos sozinhos, e o pacote de tradução do WordPress é baixado ao salvar. O prefixo de um idioma já criado não muda. Valor inválido mostra um aviso e nada é salvo.
 4. Traduza a página inicial: o idioma só aparece no seletor e no `hreflang` quando a página inicial dele está publicada.
 5. Em **Aparência › Menus › Gerenciar localizações**, atribua os menus de cada idioma.
 6. Com o Rank Math, limpe o cache do sitemap depois de criar traduções em lote (Rank Math › Sitemap, ou `wp transient delete --all`).
@@ -41,7 +41,7 @@ Se o plugin foi ativado antes do idioma do site e o conteúdo antigo ficou no id
 
 ### Pelo painel
 
-- Lista de páginas e posts: abre no idioma principal. O seletor de idioma, ao lado do filtro de datas, troca a lista na hora e tem a opção "Todos os idiomas". As contagens (Todos, Publicados, Rascunhos) e o botão **Adicionar** seguem o idioma escolhido. A coluna **Idiomas** mostra o idioma de cada item, links para as traduções e `+EN` para criar a que falta.
+- Lista de páginas e posts: abre no idioma principal. O seletor de idioma, ao lado do filtro de datas, troca a lista na hora e tem a opção "Todos os idiomas". As contagens (Todos, Publicados, Rascunhos) e o botão **Adicionar** seguem o idioma escolhido. A coluna **Idiomas** mostra o idioma do item em destaque (selo cheio com ✓), as traduções com contorno e ícone de editar, e a que falta tracejada com `+` para criar.
 - Editor: caixa **Idioma** com o idioma do conteúdo e as traduções.
 - Categorias e tags: campo **Idioma** e, na edição, a tradução em cada idioma.
 - **Configurações › Idiomas › Textos traduzidos**: nome do site, slogan e demais textos de opções.

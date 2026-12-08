@@ -13,6 +13,7 @@ wp post delete $(wp post list --post_type=post,page,wp_template_part,wp_navigati
 for id in $(wp term list category --field=term_id); do [ "$id" = 1 ] || wp term delete category $id >/dev/null; done
 wp option delete wpsl_option_translations >/dev/null 2>&1 || true
 wp plugin activate wp-site-lang seo-by-rank-math >/dev/null
+wp site-lang assign-default --all >/dev/null   # o que o 1º start do wp-env marcou em inglês volta ao pt
 wp option update rank_math_wizard_completed 1 >/dev/null
 wp option update rank_math_registration_skip 1 >/dev/null
 wp option update blogname "Ateliê Aurora" >/dev/null

@@ -26,6 +26,7 @@ final class Admin {
 			return;
 		}
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'settings_assets' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_setting' ) );
 		add_action( 'admin_init', array( __CLASS__, 'list_hooks' ) );
 		add_action( 'admin_post_wpsl_save_strings', array( __CLASS__, 'save_strings' ) );
@@ -95,6 +96,14 @@ final class Admin {
 			}
 			$languages[] = $row;
 		}
+		// Erro de digitação não some com o idioma: avisa e mantém o que estava salvo.
+		$errors = Settings::language_errors( $languages );
+		if ( $errors ) {
+			foreach ( $errors as $index => $message ) {
+				add_settings_error( Settings::OPTION, 'wpsl_language_' . $index, $message );
+			}
+			return Settings::all();
+		}
 		$translate_types = array_map( 'strval', (array) ( $input['translate_post_types'] ?? array() ) );
 		$translate_taxes = array_map( 'strval', (array) ( $input['translate_taxonomies'] ?? array() ) );
 		$settings        = Settings::sanitize(
@@ -131,6 +140,82 @@ final class Admin {
 		wp_download_language_pack( $locale );
 	}
 
+	/**
+	 * Locales para o seletor: os cadastrados, os conhecidos, os instalados e os do wordpress.org.
+	 *
+	 * @param string[] $current Locales já cadastrados (sempre na lista).
+	 * @return array<string, string> locale => nome na própria língua.
+	 */
+	private static function locale_choices( array $current ): array {
+		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+		$out = array( 'en_US' => 'English (United States)' );
+		foreach ( Settings::KNOWN as $locale => $known ) {
+			$out[ $locale ] = $known[1];
+		}
+		foreach ( wp_get_available_translations() as $locale => $translation ) {
+			$out[ $locale ] = $out[ $locale ] ?? (string) $translation['native_name'];
+		}
+		foreach ( array_merge( get_available_languages(), $current ) as $locale ) {
+			$out[ $locale ] = $out[ $locale ] ?? $locale;
+		}
+		uasort( $out, 'strnatcasecmp' );
+		return $out;
+	}
+
+	/**
+	 * Sugestões de prefixo, nome e hreflang por locale, para o JavaScript preencher a linha.
+	 *
+	 * @param string[] $locales
+	 */
+	private static function locale_suggestions( array $locales ): array {
+		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+		$available = wp_get_available_translations();
+		$out       = array();
+		foreach ( $locales as $locale ) {
+			$suggested      = Settings::language_from_locale( $locale );
+			$native         = isset( Settings::KNOWN[ $locale ] ) ? $suggested['name'] : (string) ( $available[ $locale ]['native_name'] ?? $suggested['name'] );
+			$out[ $locale ] = array(
+				'slug'     => $suggested['slug'],
+				'name'     => 'en_US' === $locale ? 'English' : $native,
+				'hreflang' => $suggested['hreflang'],
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Estilo e preenchimento automático da tela Configurações › Idiomas.
+	 */
+	public static function settings_assets( string $hook ): void {
+		if ( 'settings_page_' . self::PAGE !== $hook ) {
+			return;
+		}
+		wp_register_style( 'wpsl-settings', false, array(), WPSL_VERSION );
+		wp_enqueue_style( 'wpsl-settings' );
+		wp_add_inline_style(
+			'wpsl-settings',
+			'.wpsl-languages{max-width:960px}.wpsl-languages td{vertical-align:middle}.wpsl-languages select{max-width:16em}.wpsl-languages .wpsl-name{width:12em}'
+			. '.wpsl-languages .wpsl-new{background:#f6f7f7}.wpsl-prefix{font-size:13px}'
+			. '.wpsl-help{max-width:960px;margin:.75em 0 0 1.25em;list-style:disc;color:#50575e}.wpsl-help li{margin:.25em 0}'
+			. '.wpsl-chip-groups{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin:.75em 0}'
+			. '.wpsl-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:0;border:0}'
+			. '.wpsl-chips legend{float:left;margin-right:4px;color:#646970;font-size:12px;text-transform:uppercase;letter-spacing:.04em}'
+			. '.wpsl-chip>span{display:inline-flex;align-items:center;gap:3px;padding:3px 12px 3px 8px;border:1px dashed #a7aaad;border-radius:999px;color:#50575e;background:transparent;cursor:pointer;font-size:13px;line-height:20px}'
+			. '.wpsl-chip .dashicons{width:16px;height:16px;font-size:16px;line-height:16px}'
+			. '.wpsl-chip .dashicons-yes{display:none}'
+			. '.wpsl-chip input:checked+span{border:1px solid var(--wp-admin-theme-color,#2271b1);background:var(--wp-admin-theme-color,#2271b1);color:#fff;font-weight:600}'
+			. '.wpsl-chip input:checked+span .dashicons-yes{display:inline-block}.wpsl-chip input:checked+span .dashicons-plus-alt2{display:none}'
+			. '.wpsl-chip input:focus-visible+span{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--wp-admin-theme-color,#2271b1)}'
+			. '.wpsl-chip:hover>span{border-color:var(--wp-admin-theme-color,#2271b1)}'
+		);
+		wp_add_inline_script(
+			'common',
+			'document.addEventListener("DOMContentLoaded",function(){var el=document.getElementById("wpsl-locale-data");if(!el){return;}var data=JSON.parse(el.textContent),used=function(row){return Array.prototype.map.call(document.querySelectorAll(".wpsl-languages tr:not(.wpsl-new) input[type=hidden]"),function(i){return i.value;});};'
+			. 'document.querySelectorAll(".wpsl-languages select.wpsl-locale").forEach(function(select){var row=select.closest("tr"),prev=data[select.value]||{};select.addEventListener("change",function(){var next=data[select.value]||{slug:"",name:"",hreflang:""};if(row.classList.contains("wpsl-new")&&next.slug&&used().indexOf(next.slug)>-1){next=Object.assign({},next,{slug:select.value.toLowerCase().replace("_","-")});}'
+			. '[["wpsl-slug","slug"],["wpsl-name","name"],["wpsl-hreflang","hreflang"]].forEach(function(f){var input=row.querySelector("."+f[0]);if(input&&(input.value===""||input.value===(prev[f[1]]||""))){input.value=next[f[1]]||"";}});prev=next;});});});'
+		);
+	}
+
 	public static function render_page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
@@ -159,43 +244,90 @@ final class Admin {
 		printf( '<input type="hidden" name="%s[form]" value="1">', esc_attr( $name ) );
 
 		echo '<h2>' . esc_html__( 'Idiomas do site', 'wp-site-lang' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'O idioma principal fica sem prefixo na URL (/sobre/); os demais usam o slug como prefixo (/en/about/). O locale escolhe as traduções do WordPress e do tema (ex.: pt_BR, en_US, es_ES).', 'wp-site-lang' ) . '</p>';
-		echo '<table class="widefat striped" style="max-width:900px"><thead><tr>';
-		foreach ( array( __( 'Principal', 'wp-site-lang' ), __( 'Slug da URL', 'wp-site-lang' ), __( 'Locale', 'wp-site-lang' ), __( 'Nome', 'wp-site-lang' ), __( 'hreflang', 'wp-site-lang' ), __( 'Remover', 'wp-site-lang' ) ) as $heading ) {
-			echo '<th>' . esc_html( $heading ) . '</th>';
+		echo '<p class="description">' . esc_html__( 'O idioma principal fica sem prefixo na URL (/sobre/); os demais usam o prefixo (/en/about/). Para adicionar um idioma, escolha na última linha: prefixo, nome e hreflang são preenchidos sozinhos.', 'wp-site-lang' ) . '</p>';
+		$locales = self::locale_choices( wp_list_pluck( $settings['languages'], 'locale' ) );
+		echo '<table class="widefat striped wpsl-languages"><thead><tr>';
+		foreach ( array( __( 'Principal', 'wp-site-lang' ), __( 'Idioma (locale)', 'wp-site-lang' ), __( 'Prefixo na URL', 'wp-site-lang' ), __( 'Nome no seletor', 'wp-site-lang' ), __( 'hreflang', 'wp-site-lang' ), __( 'Remover', 'wp-site-lang' ) ) as $heading ) {
+			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		$rows   = $settings['languages'];
 		$rows[] = array( 'slug' => '', 'locale' => '', 'name' => '', 'hreflang' => '' );
+		$slug_pattern     = '[a-z]{2,3}(-[a-z0-9]{2,4})?';
+		$hreflang_pattern = '[a-z]{2,3}(-[A-Za-z0-9]{2,4})?';
 		foreach ( $rows as $index => $language ) {
 			$field = static fn( string $key ) => sprintf( '%s[languages][%d][%s]', $name, $index, $key );
 			$new   = '' === $language['slug'];
-			echo '<tr>';
-			printf( '<td><input type="radio" name="%s[default]" value="%s"%s%s></td>', esc_attr( $name ), esc_attr( $language['slug'] ), checked( $settings['default'], $language['slug'], false ), $new ? ' disabled' : '' );
-			printf( '<td><input type="text" class="small-text" name="%s" value="%s" placeholder="es"></td>', esc_attr( $field( 'slug' ) ), esc_attr( $language['slug'] ) );
-			printf( '<td><input type="text" class="regular-text" style="width:8em" name="%s" value="%s" placeholder="es_ES"></td>', esc_attr( $field( 'locale' ) ), esc_attr( $language['locale'] ) );
-			printf( '<td><input type="text" class="regular-text" name="%s" value="%s" placeholder="Español"></td>', esc_attr( $field( 'name' ) ), esc_attr( $language['name'] ) );
-			printf( '<td><input type="text" class="small-text" style="width:6em" name="%s" value="%s" placeholder="es"></td>', esc_attr( $field( 'hreflang' ) ), esc_attr( $language['hreflang'] ) );
+			printf( '<tr class="%s">', $new ? 'wpsl-new' : '' );
+			printf(
+				'<td><input type="radio" name="%s[default]" value="%s" aria-label="%s"%s%s></td>',
+				esc_attr( $name ),
+				esc_attr( $language['slug'] ),
+				/* translators: %s: idioma */
+				esc_attr( sprintf( __( 'Usar %s como idioma principal', 'wp-site-lang' ), $new ? __( 'o novo idioma', 'wp-site-lang' ) : $language['name'] ) ),
+				checked( $settings['default'], $language['slug'], false ),
+				$new ? ' disabled' : ''
+			);
+			printf( '<td><select class="wpsl-locale" name="%s" aria-label="%s">', esc_attr( $field( 'locale' ) ), esc_attr__( 'Idioma (locale)', 'wp-site-lang' ) );
 			if ( $new ) {
-				echo '<td>' . esc_html__( '(novo idioma)', 'wp-site-lang' ) . '</td>';
+				echo '<option value="">' . esc_html__( '— Adicionar idioma —', 'wp-site-lang' ) . '</option>';
+			}
+			foreach ( $locales as $locale => $label ) {
+				printf( '<option value="%s"%s>%s</option>', esc_attr( $locale ), selected( $language['locale'], $locale, false ), esc_html( $label . ' — ' . $locale ) );
+			}
+			echo '</select></td>';
+			if ( $new ) {
+				printf( '<td><input type="text" class="small-text wpsl-slug" name="%s" value="" placeholder="es" pattern="%s" maxlength="8" title="%s" aria-label="%s"></td>', esc_attr( $field( 'slug' ) ), esc_attr( $slug_pattern ), esc_attr__( '2 ou 3 letras minúsculas, com região opcional depois de hífen (ex.: es, pt-pt).', 'wp-site-lang' ), esc_attr__( 'Prefixo na URL', 'wp-site-lang' ) );
 			} else {
-				printf( '<td><input type="checkbox" name="%s" value="1"%s></td>', esc_attr( $field( 'remove' ) ), disabled( $settings['default'], $language['slug'], false ) );
+				printf(
+					'<td><code class="wpsl-prefix" title="%3$s">%1$s</code><input type="hidden" name="%2$s" value="%4$s"></td>',
+					esc_html( $language['slug'] === $settings['default'] ? '/' : '/' . $language['slug'] . '/' ),
+					esc_attr( $field( 'slug' ) ),
+					esc_attr__( 'O prefixo não muda depois de criado: ele está nas URLs publicadas e liga o conteúdo ao idioma.', 'wp-site-lang' ),
+					esc_attr( $language['slug'] )
+				);
+			}
+			printf( '<td><input type="text" class="regular-text wpsl-name" name="%s" value="%s" placeholder="Español" aria-label="%s"%s></td>', esc_attr( $field( 'name' ) ), esc_attr( $language['name'] ), esc_attr__( 'Nome no seletor', 'wp-site-lang' ), $new ? '' : ' required' );
+			printf( '<td><input type="text" class="small-text wpsl-hreflang" name="%s" value="%s" placeholder="es" pattern="%s" maxlength="10" title="%s" aria-label="hreflang"></td>', esc_attr( $field( 'hreflang' ) ), esc_attr( $language['hreflang'] ), esc_attr( $hreflang_pattern ), esc_attr__( 'Código do idioma, com região opcional depois de hífen (ex.: en, pt-BR).', 'wp-site-lang' ) );
+			if ( $new ) {
+				echo '<td><span class="description">' . esc_html__( 'novo', 'wp-site-lang' ) . '</span></td>';
+			} else {
+				printf( '<td><input type="checkbox" name="%s" value="1" aria-label="%s"%s></td>', esc_attr( $field( 'remove' ) ), esc_attr( sprintf( /* translators: %s: idioma */ __( 'Remover %s', 'wp-site-lang' ), $language['name'] ) ), disabled( $settings['default'], $language['slug'], false ) );
 			}
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Remover um idioma não apaga o conteúdo: os posts e termos dele continuam no banco, saem do site e voltam a aparecer se o idioma for cadastrado de novo.', 'wp-site-lang' ) . '</p>';
+		echo '<ul class="wpsl-help">';
+		echo '<li><strong>' . esc_html__( 'Idioma (locale):', 'wp-site-lang' ) . '</strong> ' . esc_html__( 'escolhe as traduções do WordPress, do tema e dos plugins. O pacote de tradução é baixado ao salvar.', 'wp-site-lang' ) . '</li>';
+		echo '<li><strong>' . esc_html__( 'Prefixo na URL:', 'wp-site-lang' ) . '</strong> ' . esc_html__( '2 ou 3 letras minúsculas (en, es), com região opcional (pt-pt). Fica fixo depois de criado.', 'wp-site-lang' ) . '</li>';
+		echo '<li><strong>' . esc_html__( 'Nome no seletor:', 'wp-site-lang' ) . '</strong> ' . esc_html__( 'como o idioma aparece para o visitante, de preferência na própria língua (English, Español).', 'wp-site-lang' ) . '</li>';
+		echo '<li><strong>hreflang:</strong> ' . esc_html__( 'código que indica o idioma ao Google (en, pt-BR). Vazio, é preenchido a partir do locale.', 'wp-site-lang' ) . '</li>';
+		echo '<li>' . esc_html__( 'Remover um idioma não apaga o conteúdo: os posts e termos dele continuam no banco, saem do site e voltam a aparecer se o idioma for cadastrado de novo.', 'wp-site-lang' ) . '</li>';
+		echo '</ul>';
+		printf( '<script type="application/json" id="wpsl-locale-data">%s</script>', wp_json_encode( self::locale_suggestions( array_keys( $locales ) ) ) );
 
 		echo '<h2>' . esc_html__( 'Conteúdo traduzível', 'wp-site-lang' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Desmarcados: o conteúdo é único e aparece igual em todos os idiomas.', 'wp-site-lang' ) . '</p><fieldset>';
-		foreach ( Settings::candidate_post_types() as $type => $label ) {
-			printf( '<label style="display:inline-block;margin-right:1.5em"><input type="checkbox" name="%s[translate_post_types][]" value="%s"%s> %s</label>', esc_attr( $name ), esc_attr( $type ), checked( ! in_array( $type, $settings['excluded_post_types'], true ), true, false ), esc_html( $label ) );
+		echo '<p class="description">' . esc_html__( 'Marcados têm uma versão por idioma. Desmarcados: o conteúdo é único e aparece igual em todos os idiomas.', 'wp-site-lang' ) . '</p>';
+		$groups = array(
+			array( __( 'Tipos de conteúdo', 'wp-site-lang' ), 'translate_post_types', Settings::candidate_post_types(), $settings['excluded_post_types'] ),
+			array( __( 'Taxonomias', 'wp-site-lang' ), 'translate_taxonomies', Settings::candidate_taxonomies(), $settings['excluded_taxonomies'] ),
+		);
+		echo '<div class="wpsl-chip-groups">';
+		foreach ( $groups as $group ) {
+			printf( '<fieldset class="wpsl-chips"><legend>%s</legend>', esc_html( $group[0] ) );
+			foreach ( $group[2] as $key => $label ) {
+				printf(
+					'<label class="wpsl-chip"><input type="checkbox" class="screen-reader-text" name="%s[%s][]" value="%s"%s><span><span class="dashicons dashicons-yes" aria-hidden="true"></span><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span>%s</span></label>',
+					esc_attr( $name ),
+					esc_attr( $group[1] ),
+					esc_attr( $key ),
+					checked( ! in_array( $key, $group[3], true ), true, false ),
+					esc_html( $label )
+				);
+			}
+			echo '</fieldset>';
 		}
-		echo '</fieldset><fieldset style="margin-top:1em">';
-		foreach ( Settings::candidate_taxonomies() as $taxonomy => $label ) {
-			printf( '<label style="display:inline-block;margin-right:1.5em"><input type="checkbox" name="%s[translate_taxonomies][]" value="%s"%s> %s</label>', esc_attr( $name ), esc_attr( $taxonomy ), checked( ! in_array( $taxonomy, $settings['excluded_taxonomies'], true ), true, false ), esc_html( $label ) );
-		}
-		echo '</fieldset>';
+		echo '</div>';
 
 		$menus = admin_url( 'nav-menus.php?action=locations' );
 		echo '<h2>' . esc_html__( 'Menus', 'wp-site-lang' ) . '</h2><p>';
@@ -274,6 +406,7 @@ final class Admin {
 		}
 		add_action( 'restrict_manage_posts', array( __CLASS__, 'list_dropdown' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'list_script' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'column_style' ) );
 		add_filter( 'wp_count_posts', array( __CLASS__, 'list_counts' ), 10, 3 );
 		foreach ( Settings::post_types() as $post_type ) {
 			add_filter( "views_edit-{$post_type}", array( __CLASS__, 'list_views' ) );
@@ -310,16 +443,27 @@ final class Admin {
 		$map   = Content::get_translations( $post_id );
 		$parts = array();
 		foreach ( Settings::languages() as $slug => $language ) {
-			$code = strtoupper( $slug );
 			if ( $slug === $own ) {
-				$parts[] = '<strong title="' . esc_attr( $language['name'] ) . '">' . esc_html( $code ) . '</strong>';
+				$parts[] = self::badge_current( $slug, $language['name'] );
 			} elseif ( isset( $map[ $slug ] ) ) {
-				$parts[] = sprintf( '<a href="%s" title="%s">%s</a>', esc_url( (string) get_edit_post_link( $map[ $slug ] ) ), esc_attr( get_the_title( $map[ $slug ] ) ), esc_html( $code ) );
+				$status = get_post_status( $map[ $slug ] );
+				$label  = sprintf(
+					/* translators: 1: idioma, 2: título da tradução */
+					__( 'Editar tradução em %1$s: %2$s', 'wp-site-lang' ),
+					$language['name'],
+					get_the_title( $map[ $slug ] )
+				);
+				if ( 'publish' !== $status ) {
+					$object = get_post_status_object( (string) $status );
+					$label .= ' (' . ( $object ? $object->label : (string) $status ) . ')';
+				}
+				$parts[] = self::badge_link( (string) get_edit_post_link( $map[ $slug ] ), $slug, $label, 'edit', 'publish' !== $status ? 'is-draft' : '' );
 			} elseif ( current_user_can( 'edit_post', $post_id ) ) {
-				$parts[] = sprintf( '<a href="%s" title="%s" style="opacity:.6">+%s</a>', esc_url( self::create_url( $post_id, $slug ) ), esc_attr( sprintf( __( 'Criar tradução em %s', 'wp-site-lang' ), $language['name'] ) ), esc_html( $code ) );
+				/* translators: %s: idioma */
+				$parts[] = self::badge_link( self::create_url( $post_id, $slug ), $slug, sprintf( __( 'Criar tradução em %s', 'wp-site-lang' ), $language['name'] ), 'plus-alt2', 'is-missing' );
 			}
 		}
-		echo implode( ' · ', $parts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- partes escapadas acima.
+		echo '<span class="wpsl-langs">' . implode( '', $parts ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- partes escapadas nos badges.
 	}
 
 	public static function term_column( $content, $column, $term_id ) {
@@ -329,14 +473,66 @@ final class Admin {
 		$own   = Content::get_term_language( (int) $term_id );
 		$map   = Content::get_term_translations( (int) $term_id );
 		$parts = array();
-		foreach ( Settings::slugs() as $slug ) {
+		foreach ( Settings::languages() as $slug => $language ) {
 			if ( $slug === $own ) {
-				$parts[] = '<strong>' . esc_html( strtoupper( $slug ) ) . '</strong>';
+				$parts[] = self::badge_current( $slug, $language['name'] );
 			} elseif ( isset( $map[ $slug ] ) ) {
-				$parts[] = sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_term_link( $map[ $slug ] ) ), esc_html( strtoupper( $slug ) ) );
+				$term = get_term( $map[ $slug ] );
+				/* translators: 1: idioma, 2: nome do termo */
+				$label   = sprintf( __( 'Editar tradução em %1$s: %2$s', 'wp-site-lang' ), $language['name'], $term instanceof \WP_Term ? $term->name : '' );
+				$parts[] = self::badge_link( (string) get_edit_term_link( $map[ $slug ] ), $slug, $label, 'edit' );
 			}
 		}
-		return implode( ' · ', $parts );
+		return '<span class="wpsl-langs">' . implode( '', $parts ) . '</span>';
+	}
+
+	/**
+	 * Idioma do próprio item: selo cheio com ícone de confirmação.
+	 */
+	private static function badge_current( string $slug, string $name ): string {
+		/* translators: %s: idioma */
+		$label = sprintf( __( 'Idioma deste item: %s', 'wp-site-lang' ), $name );
+		return sprintf(
+			'<span class="wpsl-lang is-current" title="%1$s"><span class="dashicons dashicons-yes" aria-hidden="true"></span><span aria-hidden="true">%2$s</span><span class="screen-reader-text">%1$s</span></span>',
+			esc_attr( $label ),
+			esc_html( strtoupper( $slug ) )
+		);
+	}
+
+	/**
+	 * Outro idioma: link com contorno (editar a tradução) ou tracejado (criar a que falta).
+	 */
+	private static function badge_link( string $url, string $slug, string $label, string $icon, string $class = '' ): string {
+		return sprintf(
+			'<a class="wpsl-lang %1$s" href="%2$s" title="%3$s" aria-label="%3$s"><span class="dashicons dashicons-%4$s" aria-hidden="true"></span>%5$s</a>',
+			esc_attr( $class ),
+			esc_url( $url ),
+			esc_attr( $label ),
+			esc_attr( $icon ),
+			esc_html( strtoupper( $slug ) )
+		);
+	}
+
+	/**
+	 * Estilo da coluna Idiomas nas listas de posts e termos.
+	 */
+	public static function column_style( string $hook ): void {
+		if ( ! in_array( $hook, array( 'edit.php', 'edit-tags.php' ), true ) ) {
+			return;
+		}
+		wp_register_style( 'wpsl-admin', false, array(), WPSL_VERSION );
+		wp_enqueue_style( 'wpsl-admin' );
+		wp_add_inline_style(
+			'wpsl-admin',
+			'.column-wpsl{width:9.5em}'
+			. '.wpsl-langs{display:inline-flex;flex-wrap:wrap;gap:4px}'
+			. '.wpsl-lang{display:inline-flex;align-items:center;gap:2px;padding:1px 7px 1px 4px;border:1px solid #c3c4c7;border-radius:999px;font-size:12px;line-height:18px;font-weight:600;color:#50575e;text-decoration:none;background:#fff}'
+			. '.wpsl-lang .dashicons{width:14px;height:14px;font-size:14px;line-height:14px}'
+			. '.wpsl-lang.is-current{background:var(--wp-admin-theme-color,#2271b1);border-color:var(--wp-admin-theme-color,#2271b1);color:#fff}'
+			. 'a.wpsl-lang:hover,a.wpsl-lang:focus{border-color:var(--wp-admin-theme-color,#2271b1);color:var(--wp-admin-theme-color,#2271b1)}'
+			. '.wpsl-lang.is-draft{font-style:italic;font-weight:400}'
+			. '.wpsl-lang.is-missing{border-style:dashed;color:#787c82;font-weight:400;background:transparent}'
+		);
 	}
 
 	/**
