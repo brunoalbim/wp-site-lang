@@ -1,0 +1,24 @@
+=== WP Site Lang ===
+Requires at least: 6.5
+Tested up to: 6.9
+Requires PHP: 8.2
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com prefixo (/en/), slugs próprios, hreflang, menus e seletor de idioma, tradução de opções e ferramentas para agentes de IA (WP-CLI e Site MCP).
+
+== Description ==
+
+Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com prefixo (/en/), slugs próprios, hreflang, menus e seletor de idioma, tradução de opções e ferramentas para agentes de IA (WP-CLI e Site MCP).
+
+== Installation ==
+
+1. Baixe wp-site-lang.zip do último release em https://github.com/brunoalbim/wp-site-lang/releases e envie em Plugins › Adicionar novo › Enviar plugin.
+2. Ative o plugin.
+3. As atualizações seguintes chegam por Painel › Atualizações.
+
+== Changelog ==
+
+= 0.1.0 =
+* Primeira versão.

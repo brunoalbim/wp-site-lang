@@ -1,0 +1,84 @@
+# Publica o release vX.Y.Z com dist/wp-site-lang.zip. Os sites atualizam pelo painel do WordPress.
+#
+# Dispara de dois jeitos, com o mesmo resultado:
+# 1. Push na main que muda o plugin: se a Version do cabeçalho ainda não tem release,
+#    cria a tag vX.Y.Z e o release neste mesmo job.
+# 2. Push de uma tag vX.Y.Z (criada à mão): publica o release dela, se a tag bater
+#    com a Version do cabeçalho.
+# A tag criada pelo caso 1 usa o GITHUB_TOKEN e por isso não dispara outra execução.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wp-site-lang.php'
+      - 'uninstall.php'
+      - 'readme.txt'
+      - 'includes/**'
+      - 'assets/**'
+      - 'languages/**'
+      - 'templates/**'
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Versão
+        id: versao
+        run: |
+          versao="$(bash bin/check-version.sh)"
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$versao" ]; then
+            echo "A tag $GITHUB_REF_NAME não bate com a Version $versao do plugin." >&2
+            exit 1
+          fi
+
+      - name: Release já existe?
+        id: existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.versao.outputs.versao }}" >/dev/null 2>&1; then
+            echo "Release v${{ steps.versao.outputs.versao }} já publicado; nada a fazer."
+            echo "sim=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sim=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Testes
+        if: steps.existe.outputs.sim == 'false'
+        run: |
+          find . -name '*.php' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -print0 | xargs -0 -n1 php -l > /dev/null
+          for teste in tests/*_test.php; do php "$teste"; done
+
+      - name: Pacote e notas
+        if: steps.existe.outputs.sim == 'false'
+        run: |
+          bash bin/build-zip.sh
+          versao="${{ steps.versao.outputs.versao }}"
+          awk -v alvo="= $versao =" '$0 == alvo { achou = 1; next } /^= [0-9]/ { if (achou) exit } achou' readme.txt > notas.md
+          [ -s notas.md ] || echo "Versão $versao." > notas.md
+
+      - name: Publicar release
+        if: steps.existe.outputs.sim == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versao="${{ steps.versao.outputs.versao }}"
+          gh release create "v$versao" "dist/wp-site-lang.zip" --title "v$versao" --notes-file notas.md --target "$GITHUB_SHA"

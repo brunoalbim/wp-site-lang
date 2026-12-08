@@ -1,0 +1,28 @@
+# Sintaxe PHP, testes, versão consistente e pacote, em cada push e pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Versão consistente
+        run: bash bin/check-version.sh
+      - name: Sintaxe PHP
+        run: find . -name '*.php' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -print0 | xargs -0 -n1 php -l
+      - name: Testes
+        run: for teste in tests/*_test.php; do php "$teste"; done
+      - name: Pacote
+        run: bash bin/build-zip.sh && unzip -Z1 dist/wp-site-lang.zip
