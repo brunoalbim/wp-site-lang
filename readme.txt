@@ -2,7 +2,7 @@
 Requires at least: 6.5
 Tested up to: 6.9
 Requires PHP: 8.2
-Stable tag: 0.2.1
+Stable tag: 0.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,9 @@ Sites multilíngues sem plugin de terceiros: uma página por idioma, URLs com pr
 3. As atualizações seguintes chegam por Painel › Atualizações.
 
 == Changelog ==
+
+= 0.2.2 =
+* Arquivo LICENSE com o texto da GPL v2, a licença do plugin, no repositório e no ZIP. Nada muda no funcionamento.
 
 = 0.2.1 =
 * Coluna Idiomas com selos: o idioma do item fica em destaque com ícone de confirmação, as traduções aparecem com contorno e ícone de editar (em itálico quando não estão publicadas) e a tradução que falta, tracejada com ícone de mais. Vale para posts, páginas, categorias e tags.

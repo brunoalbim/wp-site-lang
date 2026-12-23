@@ -160,6 +160,7 @@ wp-site-lang/
 ├── wp-site-lang.php          cabeçalho, constantes e boot
 ├── uninstall.php             limpeza na exclusão do plugin
 ├── readme.txt                versão estável e changelog (notas dos releases)
+├── LICENSE                   texto da GPL v2 (vai no ZIP)
 ├── includes/
 │   ├── class-plugin.php      carrega os módulos
 │   ├── class-settings.php    idiomas e tipos traduzíveis
@@ -180,3 +181,7 @@ wp-site-lang/
 ├── tests/                    testes em PHP puro e e2e/ (wp-env)
 └── .github/workflows/        ci.yml e release.yml
 ```
+
+## Licença
+
+GPL-2.0-or-later. O texto está em [LICENSE](LICENSE), que também vai no ZIP do plugin.

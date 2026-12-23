@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 slug="wp-site-lang"
 root="$(pwd)"
-incluir=("$slug.php" uninstall.php readme.txt includes assets languages templates vendor)
+incluir=("$slug.php" uninstall.php readme.txt LICENSE includes assets languages templates vendor)
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT

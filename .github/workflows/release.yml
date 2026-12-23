@@ -15,6 +15,7 @@ on:
       - 'wp-site-lang.php'
       - 'uninstall.php'
       - 'readme.txt'
+      - 'LICENSE'
       - 'includes/**'
       - 'assets/**'
       - 'languages/**'

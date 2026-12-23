@@ -11,7 +11,7 @@ Plugin WordPress `wp-site-lang` (público), criado pela skill `desenvolvimento-p
 - **Estrutura:** um módulo por arquivo em `includes/class-<modulo>.php`, iniciado por `Plugin::boot()`. Todo PHP começa com `defined( 'ABSPATH' ) || exit;` (o `uninstall.php` com `WP_UNINSTALL_PLUGIN`).
 - **Segurança:** capability em toda ação, nonce em todo formulário e AJAX, `permission_callback` real em toda rota REST, sanitização na entrada, escape na saída e `$wpdb->prepare()` em SQL.
 - **Segredos:** token do GitHub, chaves de API e senhas ficam no `wp-config.php` (constantes) ou em options criptografadas, nunca no repositório, em logs ou em mensagens de erro.
-- **Pacote:** só `wp-site-lang.php`, `uninstall.php`, `readme.txt`, `includes/`, `assets/`, `languages/`, `templates/` e `vendor/` vão para o ZIP. Arquivos novos fora disso não chegam ao site; ajuste `bin/build-zip.sh` e o `paths` do `release.yml` juntos.
+- **Pacote:** só `wp-site-lang.php`, `uninstall.php`, `readme.txt`, `LICENSE`, `includes/`, `assets/`, `languages/`, `templates/` e `vendor/` vão para o ZIP. Arquivos novos fora disso não chegam ao site; ajuste `bin/build-zip.sh` e o `paths` do `release.yml` juntos.
 - **Documentação:** atualize o `README.md` quando mudar instalação, configuração ou requisitos. Decisões, integrações externas e fluxos que não cabem no README vão para `docs/`.
 - **Testes:** `for t in tests/*_test.php; do php "$t"; done` e `php -l` antes do push.
 
